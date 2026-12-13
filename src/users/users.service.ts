@@ -21,6 +21,23 @@ export interface UserRecord extends RowDataPacket {
 export class UsersService {
   constructor(private readonly db: DatabaseService) {}
 
+  private async ensureUsersTable(): Promise<void> {
+    await this.db.getPool().query(`
+      CREATE TABLE IF NOT EXISTS Users (
+        user_id INT AUTO_INCREMENT,
+        customer_id INT NULL,
+        email VARCHAR(100) NOT NULL UNIQUE,
+        password VARCHAR(255) NOT NULL,
+        role VARCHAR(20) NOT NULL DEFAULT 'customer',
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id),
+        FOREIGN KEY (customer_id) REFERENCES Customer(customer_id)
+          ON DELETE SET NULL
+          ON UPDATE CASCADE
+      )
+    `);
+  }
+
   private handleDbError(err: any, fallbackMessage: string): never {
     if (err?.status || err?.response) {
       throw err;
@@ -43,6 +60,7 @@ export class UsersService {
 
   async getAll(): Promise<Omit<UserRecord, 'password'>[]> {
     try {
+      await this.ensureUsersTable();
       const [rows] = await this.db
         .getPool()
         .query<RowDataPacket[]>('SELECT user_id, customer_id, email, role, created_at FROM Users');
@@ -54,6 +72,7 @@ export class UsersService {
 
   async findById(id: number): Promise<Omit<UserRecord, 'password'>> {
     try {
+      await this.ensureUsersTable();
       const [rows] = await this.db
         .getPool()
         .query<RowDataPacket[]>(
@@ -78,10 +97,12 @@ export class UsersService {
   }): Promise<{ user: Omit<UserRecord, 'password'> }> {
     const loginIdentifier = (body.email || body.username || '').trim();
     if (!loginIdentifier || !body.password) {
-      throw new BadRequestException('email (or username) and password are required');
+      throw new BadRequestException('email and password are required');
     }
 
     try {
+      await this.ensureUsersTable();
+
       const [existing] = await this.db
         .getPool()
         .query<RowDataPacket[]>('SELECT user_id FROM Users WHERE email = ?', [loginIdentifier]);
@@ -90,7 +111,7 @@ export class UsersService {
       }
 
       const safeRole: 'admin' | 'customer' = body.role === 'admin' ? 'admin' : 'customer';
-      const customerId = body.customer_id ? Number(body.customer_id) : null;
+      let customerId = body.customer_id ? Number(body.customer_id) : null;
 
       if (customerId) {
         const [cust] = await this.db
@@ -99,7 +120,18 @@ export class UsersService {
             customerId,
           ]);
         if (!cust.length) {
-          throw new NotFoundException(`Customer #${customerId} not found`);
+          customerId = null;
+        }
+      }
+
+      if (!customerId) {
+        const [custByEmail] = await this.db
+          .getPool()
+          .query<RowDataPacket[]>('SELECT customer_id FROM Customer WHERE email = ? LIMIT 1', [
+            loginIdentifier,
+          ]);
+        if (custByEmail.length) {
+          customerId = Number(custByEmail[0].customer_id);
         }
       }
 
@@ -124,6 +156,8 @@ export class UsersService {
     const identifier = (email || username || '').trim();
 
     try {
+      await this.ensureUsersTable();
+
       const [rows] = identifier
         ? await this.db
             .getPool()
@@ -155,6 +189,7 @@ export class UsersService {
       throw new BadRequestException('Role must be admin or customer');
     }
     try {
+      await this.ensureUsersTable();
       const [result] = await this.db
         .getPool()
         .execute<ResultSetHeader>('UPDATE Users SET role = ? WHERE user_id = ?', [role, id]);
@@ -169,6 +204,7 @@ export class UsersService {
 
   async deleteUser(id: number): Promise<{ message: string; deletedId: number }> {
     try {
+      await this.ensureUsersTable();
       const [result] = await this.db
         .getPool()
         .execute<ResultSetHeader>('DELETE FROM Users WHERE user_id = ?', [id]);
