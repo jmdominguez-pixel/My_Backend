@@ -10,7 +10,6 @@ import { DatabaseService } from '../database/database.service';
 
 export interface UserRecord extends RowDataPacket {
   user_id: number;
-  customer_id: number | null;
   username: string;
   password: string;
   role: string;
@@ -44,7 +43,7 @@ export class UsersService {
       const [rows] = await this.db
         .getPool()
         .query<RowDataPacket[]>(
-          'SELECT user_id, customer_id, username, role, created_at, updated_at FROM users',
+          'SELECT user_id, username, role, created_at, updated_at FROM users',
         );
       return rows as Omit<UserRecord, 'password' | 'refresh_token'>[];
     } catch (err) {
@@ -57,7 +56,7 @@ export class UsersService {
       const [rows] = await this.db
         .getPool()
         .query<RowDataPacket[]>(
-          'SELECT user_id, customer_id, username, role, created_at, updated_at FROM users WHERE user_id = ?',
+          'SELECT user_id, username, role, created_at, updated_at FROM users WHERE user_id = ?',
           [id],
         );
       if (!rows.length) {
@@ -73,12 +72,11 @@ export class UsersService {
     email?: string;
     username?: string;
     password: string;
-    customer_id?: number | null;
     role?: string;
   }) {
     const loginName = (body.username || body.email || '').trim();
     if (!loginName || !body.password) {
-      throw new BadRequestException('username/email and password are required');
+      throw new BadRequestException('username and password are required');
     }
 
     try {
@@ -89,25 +87,12 @@ export class UsersService {
         throw new ConflictException('Username already registered');
       }
 
-      const safeRole =
-        (body.role || 'customer').toLowerCase() === 'admin' ? 'admin' : 'customer';
-      let customerId = body.customer_id ? Number(body.customer_id) : null;
-
-      if (!customerId && body.email) {
-        const [custByEmail] = await this.db
-          .getPool()
-          .query<RowDataPacket[]>('SELECT customer_id FROM Customer WHERE email = ? LIMIT 1', [
-            body.email.trim(),
-          ]);
-        if (custByEmail.length) {
-          customerId = Number(custByEmail[0].customer_id);
-        }
-      }
+      const safeRole = (body.role || 'admin').toLowerCase() === 'admin' ? 'admin' : 'admin';
 
       const [result] = await this.db.getPool().execute<ResultSetHeader>(
-        `INSERT INTO users (customer_id, username, password, role)
-         VALUES (?, ?, ?, ?)`,
-        [customerId, loginName, body.password, safeRole],
+        `INSERT INTO users (username, password, role)
+         VALUES (?, ?, ?)`,
+        [loginName, body.password, safeRole],
       );
 
       const user = await this.findById(result.insertId);
@@ -141,7 +126,6 @@ export class UsersService {
       return {
         user: {
           user_id: user.user_id,
-          customer_id: user.customer_id,
           username: user.username,
           email: user.username,
           role: user.role,
@@ -153,8 +137,8 @@ export class UsersService {
   }
 
   async updateRole(id: number, role: string) {
-    if (role !== 'admin' && role !== 'customer' && role !== 'user') {
-      throw new BadRequestException('Role must be admin, customer, or user');
+    if (role !== 'admin') {
+      throw new BadRequestException('Role must be admin');
     }
     try {
       const [result] = await this.db

@@ -1,13 +1,12 @@
 import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards } from '@nestjs/common';
 import { CustomerService } from './customer.service';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { JwtAuthGuard, AdminOnlyGuard } from '../auth/jwt-auth.guard';
 
 @Controller('customer')
 export class CustomerController {
-  constructor(private  customerService: CustomerService) {}
+  constructor(private readonly customerService: CustomerService) {}
 
-  // Get all customers (protected)
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, AdminOnlyGuard)
   @Get()
   async getAll() {
     return this.customerService.getAll();
@@ -27,6 +26,7 @@ export class CustomerController {
       email: string;
       phone: string;
       address: string;
+      password?: string;
     },
   ) {
     return this.customerService.createCustomer(
@@ -35,6 +35,7 @@ export class CustomerController {
       body.email,
       body.phone,
       body.address,
+      body.password || 'Customer123!',
     );
   }
 
@@ -44,7 +45,7 @@ export class CustomerController {
     return this.customerService.updateCustomer(Number(id), body);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, AdminOnlyGuard)
   @Delete(':id')
   async removeCustomer(@Param('id') id: string) {
     return this.customerService.deleteCustomer(Number(id));

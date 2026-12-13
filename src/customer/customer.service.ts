@@ -9,6 +9,7 @@ export interface CustomerRecord extends RowDataPacket {
   email: string;
   phone: string;
   address: string;
+  password: string;
 }
 
 @Injectable()
@@ -36,6 +37,7 @@ export class CustomerService {
     email: string,
     phone: string,
     address: string,
+    password: string,
   ): Promise<CustomerRecord> {
     const [existing] = await this.db
       .getPool()
@@ -45,9 +47,9 @@ export class CustomerService {
     }
 
     const [result] = await this.db.getPool().execute<ResultSetHeader>(
-      `INSERT INTO Customer (first_name, last_name, email, phone, address)
-       VALUES (?, ?, ?, ?, ?)`,
-      [first_name, last_name, email, phone, address],
+      `INSERT INTO Customer (first_name, last_name, email, phone, address, password)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [first_name, last_name, email, phone, address, password],
     );
 
     return this.findById(result.insertId);
@@ -74,9 +76,9 @@ export class CustomerService {
     const next = { ...current, ...body };
     await this.db.getPool().execute<ResultSetHeader>(
       `UPDATE Customer
-       SET first_name = ?, last_name = ?, email = ?, phone = ?, address = ?
+       SET first_name = ?, last_name = ?, email = ?, phone = ?, address = ?, password = ?
        WHERE customer_id = ?`,
-      [next.first_name, next.last_name, next.email, next.phone, next.address, id],
+      [next.first_name, next.last_name, next.email, next.phone, next.address, next.password, id],
     );
 
     return this.findById(id);
