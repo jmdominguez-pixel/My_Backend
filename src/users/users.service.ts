@@ -5,6 +5,7 @@ import {
   BadRequestException,
   InternalServerErrorException,
 } from '@nestjs/common';
+import { createHmac } from 'crypto';
 import { ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { DatabaseService } from '../database/database.service';
 
@@ -28,7 +29,20 @@ export interface CustomerAuthRecord extends RowDataPacket {
 
 @Injectable()
 export class UsersService {
+  private readonly tokenSecret = process.env.JWT_SECRET || 'kusinaflow_dev_secret';
+
   constructor(private readonly db: DatabaseService) {}
+
+  private signBearerToken(payload: Record<string, string | number | null>): string {
+    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+    const body = Buffer.from(
+      JSON.stringify({ ...payload, iat: Math.floor(Date.now() / 1000) }),
+    ).toString('base64url');
+    const signature = createHmac('sha256', this.tokenSecret)
+      .update(`${header}.${body}`)
+      .digest('base64url');
+    return `${header}.${body}.${signature}`;
+  }
 
   private handleDbError(err: any, fallbackMessage: string): never {
     if (err?.status || err?.response) {
@@ -102,7 +116,13 @@ export class UsersService {
       );
 
       const user = await this.findById(result.insertId);
-      return { user };
+      const token = this.signBearerToken({
+        sub: user.user_id,
+        username: user.username,
+        role: 'admin',
+      });
+
+      return { user, access_token: token, token };
     } catch (err) {
       this.handleDbError(err, 'Failed to register user');
     }
@@ -127,13 +147,22 @@ export class UsersService {
 
       const adminUser = adminRows[0];
       if (adminUser && adminUser.password === password) {
+        const userPayload = {
+          user_id: adminUser.user_id,
+          username: adminUser.username,
+          email: adminUser.username,
+          role: 'admin' as const,
+        };
+        const token = this.signBearerToken({
+          sub: adminUser.user_id,
+          username: adminUser.username,
+          role: 'admin',
+        });
+
         return {
-          user: {
-            user_id: adminUser.user_id,
-            username: adminUser.username,
-            email: adminUser.username,
-            role: 'admin',
-          },
+          user: userPayload,
+          access_token: token,
+          token,
         };
       }
 
@@ -146,13 +175,23 @@ export class UsersService {
           ]);
         const customer = customerRows[0];
         if (customer && customer.password === password) {
+          const customerPayload = {
+            customer_id: customer.customer_id,
+            username: `${customer.first_name} ${customer.last_name}`.trim(),
+            email: customer.email,
+            role: 'customer' as const,
+          };
+          const token = this.signBearerToken({
+            sub: customer.customer_id,
+            customer_id: customer.customer_id,
+            email: customer.email,
+            role: 'customer',
+          });
+
           return {
-            user: {
-              customer_id: customer.customer_id,
-              username: `${customer.first_name} ${customer.last_name}`.trim(),
-              email: customer.email,
-              role: 'customer',
-            },
+            user: customerPayload,
+            access_token: token,
+            token,
           };
         }
       }
