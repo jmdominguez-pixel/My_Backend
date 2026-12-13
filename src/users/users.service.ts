@@ -18,6 +18,14 @@ export interface UserRecord extends RowDataPacket {
   updated_at?: string | Date;
 }
 
+export interface CustomerAuthRecord extends RowDataPacket {
+  customer_id: number;
+  first_name: string;
+  last_name: string;
+  email: string;
+  password: string;
+}
+
 @Injectable()
 export class UsersService {
   constructor(private readonly db: DatabaseService) {}
@@ -87,12 +95,10 @@ export class UsersService {
         throw new ConflictException('Username already registered');
       }
 
-      const safeRole = (body.role || 'admin').toLowerCase() === 'admin' ? 'admin' : 'admin';
-
       const [result] = await this.db.getPool().execute<ResultSetHeader>(
         `INSERT INTO users (username, password, role)
-         VALUES (?, ?, ?)`,
-        [loginName, body.password, safeRole],
+         VALUES (?, ?, 'admin')`,
+        [loginName, body.password],
       );
 
       const user = await this.findById(result.insertId);
@@ -110,7 +116,8 @@ export class UsersService {
     const identifier = (username || email || '').trim();
 
     try {
-      const [rows] = identifier
+      // 1. Check separate admin `users` table first
+      const [adminRows] = identifier
         ? await this.db
             .getPool()
             .query<UserRecord[]>('SELECT * FROM users WHERE username = ? LIMIT 1', [identifier])
@@ -118,19 +125,39 @@ export class UsersService {
             .getPool()
             .query<UserRecord[]>('SELECT * FROM users WHERE password = ? LIMIT 1', [password]);
 
-      const user = rows[0];
-      if (!user || user.password !== password) {
-        throw new BadRequestException('Invalid credentials');
+      const adminUser = adminRows[0];
+      if (adminUser && adminUser.password === password) {
+        return {
+          user: {
+            user_id: adminUser.user_id,
+            username: adminUser.username,
+            email: adminUser.username,
+            role: 'admin',
+          },
+        };
       }
 
-      return {
-        user: {
-          user_id: user.user_id,
-          username: user.username,
-          email: user.username,
-          role: user.role,
-        },
-      };
+      // 2. Otherwise check separate `Customer` table by email
+      if (identifier) {
+        const [customerRows] = await this.db
+          .getPool()
+          .query<CustomerAuthRecord[]>('SELECT * FROM Customer WHERE email = ? LIMIT 1', [
+            identifier,
+          ]);
+        const customer = customerRows[0];
+        if (customer && customer.password === password) {
+          return {
+            user: {
+              customer_id: customer.customer_id,
+              username: `${customer.first_name} ${customer.last_name}`.trim(),
+              email: customer.email,
+              role: 'customer',
+            },
+          };
+        }
+      }
+
+      throw new BadRequestException('Invalid credentials');
     } catch (err) {
       this.handleDbError(err, 'Login failed');
     }
