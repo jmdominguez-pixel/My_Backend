@@ -1,12 +1,11 @@
 import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards } from '@nestjs/common';
 import { FoodItemService } from './food-item.service';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { AdminOnlyGuard } from '../auth/jwt-auth.guard';
 
 @Controller('food-item')
 export class FoodItemController {
   constructor(private readonly foodItemService: FoodItemService) {}
 
-  @UseGuards(JwtAuthGuard)
   @Get()
   async getAll() {
     return this.foodItemService.getAll();
@@ -17,7 +16,7 @@ export class FoodItemController {
     return this.foodItemService.findById(Number(id));
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(AdminOnlyGuard)
   @Post()
   async createFoodItem(
     @Body()
@@ -25,6 +24,7 @@ export class FoodItemController {
       category_id: number;
       food_name: string;
       description?: string | null;
+      image_url?: string | null;
       price: number;
       availability?: number;
     },
@@ -32,13 +32,13 @@ export class FoodItemController {
     return this.foodItemService.createFoodItem(body);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(AdminOnlyGuard)
   @Put(':id')
   async updateFoodItem(@Param('id') id: string, @Body() body: any) {
     return this.foodItemService.updateFoodItem(Number(id), body);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(AdminOnlyGuard)
   @Delete(':id')
   async deleteFoodItem(@Param('id') id: string) {
     return this.foodItemService.deleteFoodItem(Number(id));

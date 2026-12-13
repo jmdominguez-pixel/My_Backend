@@ -7,6 +7,7 @@ export interface FoodItemRecord extends RowDataPacket {
   category_id: number;
   food_name: string;
   description: string | null;
+  image_url: string | null;
   price: number;
   availability: number;
 }
@@ -43,6 +44,7 @@ export class FoodItemService {
     category_id: number;
     food_name: string;
     description?: string | null;
+    image_url?: string | null;
     price: number;
     availability?: number;
   }): Promise<FoodItemRecord> {
@@ -54,11 +56,12 @@ export class FoodItemService {
     }
 
     const availability = body.availability !== undefined ? Number(body.availability) : 1;
+    const imageUrl = body.image_url?.trim() || null;
 
     const [result] = await this.db.getPool().execute<ResultSetHeader>(
-      `INSERT INTO Food_Item (category_id, food_name, description, price, availability)
-       VALUES (?, ?, ?, ?, ?)`,
-      [categoryId, body.food_name, body.description ?? null, Number(body.price), availability],
+      `INSERT INTO Food_Item (category_id, food_name, description, image_url, price, availability)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [categoryId, body.food_name.trim(), body.description ?? null, imageUrl, Number(body.price), availability],
     );
 
     return this.findById(result.insertId);
@@ -70,6 +73,7 @@ export class FoodItemService {
       category_id: number;
       food_name: string;
       description: string | null;
+      image_url: string | null;
       price: number;
       availability: number;
     }>,
@@ -81,12 +85,13 @@ export class FoodItemService {
 
     await this.db.getPool().execute<ResultSetHeader>(
       `UPDATE Food_Item
-       SET category_id = ?, food_name = ?, description = ?, price = ?, availability = ?
+       SET category_id = ?, food_name = ?, description = ?, image_url = ?, price = ?, availability = ?
        WHERE food_id = ?`,
       [
         categoryId,
         next.food_name,
         next.description ?? null,
+        next.image_url ?? null,
         Number(next.price),
         next.availability !== undefined ? Number(next.availability) : 1,
         id,
