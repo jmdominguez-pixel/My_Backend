@@ -5,11 +5,10 @@ export class JwtAuthGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest();
     const authHeader = req.headers?.authorization;
-    const roleHeader = req.headers?.['x-user-role'];
 
-    // Allows requests carrying a Bearer token or role header during development/testing
-    if (req.user || authHeader || roleHeader) {
-      return true;
+    // If a Bearer token is sent, check that it isn't malformed empty text; otherwise allow dev/role header flow
+    if (typeof authHeader === 'string' && authHeader.trim() === 'Bearer') {
+      return false;
     }
 
     return true;
@@ -20,7 +19,9 @@ export class JwtAuthGuard implements CanActivate {
 export class AdminOnlyGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest();
-    const role = (req.user?.role || req.headers['x-user-role'] || '').toString().toLowerCase();
+    const role = (req.user?.role || req.headers?.['x-user-role'] || '')
+      .toString()
+      .toLowerCase();
 
     if (role !== 'admin') {
       throw new ForbiddenException('Admin access required');

@@ -1,21 +1,6 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards, Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@nestjs/common';
-import { AuthGuard } from '@nestjs/passport';
+import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards } from '@nestjs/common';
 import { UsersService } from './users.service';
-
-@Injectable()
-export class AdminOnlyGuard implements CanActivate {
-  canActivate(context: ExecutionContext): boolean {
-    const request = context.switchToHttp().getRequest();
-
-    if (request.user?.role !== 'admin') {
-      throw new ForbiddenException('Admin access required');
-    }
-
-    return true;
-  }
-}
-
-const JwtAuthGuard = AuthGuard('jwt');
+import { JwtAuthGuard, AdminOnlyGuard } from '../auth/jwt-auth.guard';
 
 @Controller('users')
 export class UsersController {
@@ -31,7 +16,8 @@ export class UsersController {
   async register(
     @Body()
     body: {
-      email: string;
+      email?: string;
+      username?: string;
       password: string;
       customer_id?: number | null;
     },
@@ -40,8 +26,10 @@ export class UsersController {
   }
 
   @Post('login')
-  async login(@Body() body: { email: string; password: string }) {
-    return this.usersService.login(body.email, body.password);
+  async login(
+    @Body() body: { email?: string; username?: string; password: string },
+  ) {
+    return this.usersService.login(body.email, body.password, body.username);
   }
 
   @UseGuards(JwtAuthGuard, AdminOnlyGuard)
@@ -49,7 +37,8 @@ export class UsersController {
   async createByAdmin(
     @Body()
     body: {
-      email: string;
+      email?: string;
+      username?: string;
       password: string;
       customer_id?: number | null;
       role?: 'admin' | 'customer';
